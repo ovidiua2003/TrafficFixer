@@ -1,0 +1,2423 @@
+/*
+ * TrafficFixer interface.
+ * Vocabulary borrowed from the street: asphalt slabs, road-marking white text,
+ * hi-vis yellow only where something is active or primary, and signal
+ * red / amber / green reserved for traffic state.
+ */
+
+:root {
+  --asphalt: #2a2e35;
+  --asphalt-glass: rgb(42 46 53 / 0.86);
+  --asphalt-raised: #363b43;
+  --kerb: #4b515b;
+  --marking: #f4f5ef;
+  --marking-dim: #b4bac3;
+  --hivis: #ffc93c;
+  --hivis-ink: #23262b;
+  --go: #3ccb84;
+  --slow: #f5a524;
+  --stop: #ef5350;
+  --sky-top: #a7c3dc;
+  --sky-bottom: #e6ecee;
+
+  --font: 'Overpass', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --radius-slab: 14px;
+  --radius-control: 10px;
+  --gutter: 16px;
+  --safe-bottom: max(16px, env(safe-area-inset-bottom));
+
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--marking);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app,
+#viewport {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  min-width: 320px;
+  overflow: hidden;
+  /* The canvas is transparent: this is the sky. */
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 55%) fixed;
+}
+
+#app {
+  position: relative;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--hivis);
+  outline-offset: 2px;
+}
+
+.icon {
+  flex: none;
+}
+
+kbd {
+  font: 600 11px/1 var(--font);
+  min-width: 18px;
+  padding: 3px 5px 2px;
+  border: 1px solid var(--kerb);
+  border-radius: 5px;
+  color: var(--marking-dim);
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------- slabs */
+
+.slab {
+  background: var(--asphalt-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid rgb(255 255 255 / 0.07);
+  border-radius: var(--radius-slab);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 14px 32px -14px rgb(18 22 28 / 0.55);
+}
+
+.hud,
+.hud > * {
+  pointer-events: none;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+}
+
+.hud .slab,
+.hud a,
+.hud button {
+  pointer-events: auto;
+}
+
+/* ---------------------------------------------------------------- controls */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 16px 7px;
+  border: 1px solid var(--kerb);
+  border-radius: var(--radius-control);
+  background: var(--asphalt-raised);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--marking-dim);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.button--primary {
+  border-color: var(--hivis);
+  background: var(--hivis);
+  color: var(--hivis-ink);
+}
+
+.button--primary:hover:not(:disabled) {
+  border-color: #ffd866;
+  background: #ffd866;
+}
+
+.button--quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--marking-dim);
+}
+
+.button--quiet:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--marking);
+}
+
+.button__detail {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--marking);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--asphalt-raised);
+}
+
+.icon-button--toggle {
+  border-color: var(--kerb);
+  color: var(--marking-dim);
+}
+
+.icon-button--toggle[aria-pressed='true'] {
+  border-color: var(--marking);
+  color: var(--marking);
+  background: var(--asphalt-raised);
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--hivis);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-button:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Segmented choices: the chosen one is painted like road marking. */
+.segmented,
+.speed-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.22);
+}
+
+.segmented button,
+.speed-switch button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 34px;
+  padding: 4px 10px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--marking-dim);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.segmented button:hover,
+.speed-switch button:hover {
+  color: var(--marking);
+}
+
+.segmented button[aria-pressed='true'],
+.speed-switch button[aria-pressed='true'] {
+  background: var(--marking);
+  color: var(--asphalt);
+}
+
+/* ---------------------------------------------------------------- place chip */
+
+.place-chip {
+  position: absolute;
+  top: var(--gutter);
+  left: var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(320px, calc(100% - 32px));
+  padding: 4px 14px 4px 4px;
+}
+
+.place-chip__text {
+  min-width: 0;
+}
+
+.place-chip__name {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.place-chip__detail {
+  font-size: 12px;
+  color: var(--marking-dim);
+}
+
+/* ---------------------------------------------------------------- network stats + legend */
+
+.net-stats {
+  position: absolute;
+  left: var(--gutter);
+  bottom: var(--safe-bottom);
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  gap: 2px 18px;
+  margin: 0;
+  padding: 10px 14px 8px;
+}
+
+.net-stats__item {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.net-stats dt {
+  font-size: 12px;
+  color: var(--marking-dim);
+}
+
+.net-stats dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.jam-legend {
+  position: absolute;
+  left: var(--gutter);
+  bottom: calc(var(--safe-bottom) + 70px);
+  display: flex;
+  gap: 14px;
+  padding: 7px 12px 5px;
+  font-size: 13px;
+}
+
+.jam-legend[hidden] {
+  display: none;
+}
+
+.jam-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 5px;
+  border-radius: 2px;
+}
+
+.swatch--free {
+  background: var(--go);
+}
+
+.swatch--slow {
+  background: var(--slow);
+}
+
+.swatch--jam {
+  background: var(--stop);
+}
+
+/* ---------------------------------------------------------------- toast + attribution */
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 112px);
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100% - 32px));
+  padding: 10px 16px 8px;
+  border-radius: var(--radius-control);
+  background: var(--asphalt);
+  box-shadow: 0 12px 28px -10px rgb(18 22 28 / 0.6);
+  font-size: 14px;
+  text-align: center;
+  z-index: 20;
+}
+
+.toast[data-kind='error'] {
+  box-shadow:
+    inset 4px 0 0 var(--stop),
+    0 12px 28px -10px rgb(18 22 28 / 0.6);
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast--in {
+  animation: toast-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+.attribution {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.75);
+  color: #3a3f47;
+  font-size: 11px;
+}
+
+.attribution a {
+  color: inherit;
+}
+
+/* ---------------------------------------------------------------- tool dock */
+
+.dock {
+  position: absolute;
+  left: 50%;
+  bottom: var(--safe-bottom);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 18px;
+}
+
+.dock__tool {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 12px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--marking-dim);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dock__tool:hover:not(:disabled) {
+  color: var(--marking);
+  background: var(--asphalt-raised);
+}
+
+.dock__tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The active tool gets a stripe of road marking under it. */
+.dock__tool[aria-pressed='true'] {
+  color: var(--marking);
+  background: var(--asphalt-raised);
+}
+
+.dock__tool[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--hivis);
+}
+
+.dock__divider {
+  width: 1px;
+  margin: 8px 4px;
+  background: var(--kerb);
+}
+
+.tool-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 66px);
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 5px 12px 3px;
+  border-radius: 8px;
+  background: rgb(42 46 53 / 0.72);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.tool-hint[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- road inspector */
+
+.road-panel {
+  position: absolute;
+  top: var(--gutter);
+  right: var(--gutter);
+  width: min(300px, calc(100% - 32px));
+  padding: 14px 16px 16px;
+  animation: panel-in 180ms ease-out;
+}
+
+.road-panel[hidden] {
+  display: none;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+.road-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+}
+
+.road-panel__name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.road-panel__meta {
+  color: var(--marking-dim);
+  font-size: 13px;
+}
+
+.road-panel__close {
+  width: 34px;
+  height: 34px;
+  margin: -4px -6px 0 0;
+}
+
+.road-panel__group {
+  margin-top: 16px;
+}
+
+.road-panel__label {
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--marking-dim);
+}
+
+.road-panel__directions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.chip-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px 5px;
+  border: 1px solid var(--kerb);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--marking-dim);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-button:hover {
+  color: var(--marking);
+}
+
+.chip-button[aria-pressed='true'] {
+  border-color: var(--marking);
+  background: var(--marking);
+  color: var(--asphalt);
+}
+
+/* Speed limits look like the round signs they set. */
+.road-panel__speeds {
+  display: flex;
+  justify-content: space-between;
+}
+
+.speed-sign {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 6px solid #d8362f;
+  border-radius: 50%;
+  background: #fff;
+  color: #1d1f23;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.speed-sign span {
+  transform: translateY(1px);
+}
+
+.speed-sign:hover {
+  opacity: 0.85;
+}
+
+.speed-sign[aria-pressed='true'] {
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--asphalt), 0 0 0 5px var(--hivis);
+}
+
+.road-panel__delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 9px 12px 7px;
+  border: 1px solid rgb(239 83 80 / 0.5);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: #ff8a87;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.road-panel__delete:hover {
+  background: rgb(239 83 80 / 0.14);
+}
+
+/* ---------------------------------------------------------------- score panel */
+
+.score-panel {
+  position: absolute;
+  top: var(--gutter);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(400px, calc(100% - 32px));
+  padding: 12px 16px 12px;
+}
+
+.score-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.score-clock {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.score-panel--paused .score-clock {
+  animation: blink 1.2s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.score-panel__flow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  cursor: help;
+}
+
+.flow-number {
+  min-width: 2.2ch;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.flow-gauge {
+  flex: 1;
+}
+
+.flow-caption {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--marking-dim);
+}
+
+/* The lane line: 20 dashes, lit in road-marking yellow up to the score. */
+.lane-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 4px;
+}
+
+.lane-line i {
+  display: block;
+  height: 7px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.13);
+  transition: background-color 400ms ease;
+}
+
+.lane-line i.lit {
+  background: var(--hivis);
+}
+
+.lane-line__mark {
+  position: absolute;
+  top: -5px;
+  width: 3px;
+  height: 17px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  transition: left 400ms ease;
+}
+
+.lane-line__mark[hidden] {
+  display: none;
+}
+
+.lane-line__mark--start {
+  background: var(--marking);
+  box-shadow: 0 0 0 2px var(--asphalt);
+}
+
+.lane-line__mark--test {
+  background: var(--go);
+  box-shadow: 0 0 0 2px var(--asphalt);
+}
+
+.score-panel__compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.compare {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 5px;
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.2);
+  cursor: help;
+}
+
+.compare__label {
+  font-size: 13px;
+  color: var(--marking-dim);
+}
+
+.compare__value {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare__value--up {
+  color: var(--go);
+}
+
+.compare__value--down {
+  color: var(--stop);
+}
+
+.compare__value--busy {
+  color: var(--marking-dim);
+  font-size: 15px;
+}
+
+.score-panel__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.score-test {
+  flex: 1;
+}
+
+.score-detail {
+  min-height: 18px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--marking-dim);
+}
+
+/* Stars and budget sit on one line under the comparison boxes. */
+.score-panel__progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.stars {
+  display: flex;
+  gap: 6px;
+  cursor: help;
+}
+
+.star {
+  display: grid;
+  justify-items: center;
+  color: rgb(255 255 255 / 0.22);
+}
+
+.star .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.star small {
+  margin-top: -1px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--marking-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.star--lit {
+  color: var(--hivis);
+}
+
+.star--lit .icon {
+  fill: var(--hivis);
+}
+
+.star--new .icon {
+  animation: star-pop 600ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes star-pop {
+  from {
+    transform: scale(0.3) rotate(-40deg);
+  }
+}
+
+.budget {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 4px;
+  cursor: help;
+}
+
+.budget__label {
+  font-size: 13px;
+  color: var(--marking-dim);
+}
+
+.budget__value {
+  font-size: 17px;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget__bar {
+  grid-column: 1 / -1;
+  width: 120px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.13);
+  overflow: hidden;
+}
+
+.budget__bar i {
+  display: block;
+  height: 100%;
+  background: var(--marking);
+  transition: width 400ms ease;
+}
+
+.budget__bar i.low {
+  background: var(--stop);
+}
+
+.goals {
+  margin-top: 8px;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.goals summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.goals summary::-webkit-details-marker {
+  display: none;
+}
+
+.goals summary::before {
+  content: '';
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--marking-dim);
+  border-bottom: 2px solid var(--marking-dim);
+  transform: rotate(-45deg);
+  transition: transform 150ms ease;
+}
+
+.goals[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.goals__count {
+  color: var(--marking-dim);
+  font-weight: 400;
+}
+
+.goals__mood {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--marking-dim);
+}
+
+.goals__mood--up {
+  color: var(--go);
+}
+
+.goals__mood--down {
+  color: var(--stop);
+}
+
+.goals__list {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--marking-dim);
+}
+
+.goal {
+  display: flex;
+  gap: 8px;
+}
+
+.goal b {
+  color: var(--marking);
+  font-weight: 600;
+}
+
+.goal__check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border: 1.5px solid var(--kerb);
+  border-radius: 4px;
+}
+
+.goal--done .goal__check {
+  border-color: var(--go);
+  background: var(--go) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2 6 9.5l4.5-5' fill='none' stroke='%2323262b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+
+/* Prices next to edit options: small and quiet, the choice is what matters. */
+.price {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--marking-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.road-panel__label .price {
+  float: right;
+}
+
+.road-panel__delete .price {
+  margin-left: auto;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.chip-button[aria-pressed='true'] .price {
+  color: inherit;
+}
+
+.junction-panel__help {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--marking-dim);
+}
+
+.green-split {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.green-split input {
+  flex: 1;
+  accent-color: var(--go);
+}
+
+.green-split output {
+  min-width: 3.5ch;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.junction-controls {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.road-panel__lanes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.chip-button--row {
+  flex-direction: row;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 4px 6px;
+}
+
+/* The junction panel can grow with many roads: let it scroll within the screen. */
+.junction-panel {
+  max-height: calc(100% - 2 * var(--gutter) - 90px);
+  overflow-y: auto;
+}
+
+.junction-panel__remove-lights {
+  margin-top: 12px;
+}
+
+.junction-panel__remove-lights[hidden] {
+  display: none;
+}
+
+.arm-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px 5px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.arm:hover {
+  border-color: var(--kerb);
+}
+
+.arm[aria-pressed='true'] {
+  border-color: var(--hivis);
+}
+
+.arm__text {
+  display: grid;
+  min-width: 0;
+}
+
+.arm__label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.arm__road {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--marking-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arm__signs {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+
+.arm__sign svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.arm__none {
+  font-size: 11px;
+  color: var(--marking-dim);
+}
+
+.sign-palette {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.sign-palette[hidden] {
+  display: none;
+}
+
+.sign-button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 4px;
+  border: 1px solid var(--kerb);
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.sign-button svg {
+  width: 100%;
+  height: auto;
+  opacity: 0.55;
+}
+
+.sign-button:hover:not(:disabled) svg {
+  opacity: 0.85;
+}
+
+.sign-button[aria-pressed='true'] {
+  border-color: var(--hivis);
+  background: rgb(255 201 60 / 0.12);
+}
+
+.sign-button[aria-pressed='true'] svg {
+  opacity: 1;
+}
+
+.sign-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+
+/* A tool not unlocked yet: dimmed, with a small padlock. */
+.dock__tool--locked {
+  opacity: 0.5;
+}
+
+.dock__tool--locked::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 9px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: var(--marking-dim);
+  box-shadow: 0 -4px 0 -1px transparent;
+}
+
+.dock__tool--locked::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 9.5px;
+  width: 6px;
+  height: 7px;
+  border: 1.5px solid var(--marking-dim);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+/* ---------------------------------------------------------------- test result card */
+
+.result-card {
+  position: absolute;
+  right: var(--gutter);
+  bottom: calc(var(--safe-bottom) + 84px);
+  width: min(360px, calc(100% - 32px));
+  padding: 14px 16px 16px;
+  animation: result-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  z-index: 15;
+}
+
+/* Narrow screens: centred above the tool dock. */
+@media (max-width: 1100px) {
+  .result-card {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    animation-name: result-in-centred;
+  }
+}
+
+@keyframes result-in-centred {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+
+.result-card[hidden] {
+  display: none;
+}
+
+@keyframes result-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.result-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.result-card__scores {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.result-card__from {
+  font-size: 26px;
+  color: var(--marking-dim);
+}
+
+/* A lane arrow painted on the road: from the start score to the test score. */
+.result-card__arrow {
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--marking-dim);
+  position: relative;
+}
+
+.result-card__arrow::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  border: 7px solid transparent;
+  border-left: 9px solid var(--marking-dim);
+  border-right: 0;
+}
+
+.result-card__to {
+  font-size: 44px;
+}
+
+.result-card__to.up {
+  color: var(--go);
+}
+
+.result-card__to.down {
+  color: var(--stop);
+}
+
+.result-card__verdict {
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
+.result-card__stars {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.result-star {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  color: rgb(255 255 255 / 0.22);
+}
+
+.result-star .icon {
+  width: 34px;
+  height: 34px;
+}
+
+.result-star small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--marking-dim);
+}
+
+.result-star--lit {
+  color: var(--hivis);
+}
+
+.result-star--lit .icon {
+  fill: var(--hivis);
+}
+
+.result-star--new .icon {
+  animation: star-pop 700ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: calc(var(--delay) + 200ms);
+}
+
+/* The celebration: a hi-vis ring bursting out of each new star. */
+.result-star--new::before {
+  content: '';
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 3px solid var(--hivis);
+  border-radius: 50%;
+  opacity: 0;
+  animation: star-burst 800ms ease-out both;
+  animation-delay: calc(var(--delay) + 260ms);
+}
+
+@keyframes star-burst {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+.result-table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-table th,
+.result-table td {
+  padding: 4px 0 3px;
+  text-align: right;
+}
+
+.result-table th[scope='row'] {
+  text-align: left;
+  font-weight: 400;
+  color: var(--marking-dim);
+}
+
+.result-table thead th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--marking-dim);
+}
+
+.result-table tbody tr + tr {
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.result-table td {
+  width: 76px;
+  font-weight: 600;
+}
+
+.result-table td.up {
+  color: var(--go);
+}
+
+.result-table td.down {
+  color: var(--stop);
+}
+
+.result-card__news {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--marking-dim);
+}
+
+.result-card__news li + li {
+  margin-top: 2px;
+}
+
+.result-card__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+#app.in-menu .result-card {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- menus */
+
+#app.in-menu .hud,
+#app.in-menu .dock,
+#app.in-menu .tool-hint,
+#app.in-menu .road-panel,
+#app.in-menu .score-panel {
+  display: none;
+}
+
+#app.in-menu .hud:has(.toast:not([hidden])) {
+  display: block;
+}
+
+/* Over a menu, toasts sit at the top so they never cover its buttons. */
+#app.in-menu .toast {
+  top: var(--gutter);
+  bottom: auto;
+}
+
+#app.in-menu .hud > :not(.toast, .attribution) {
+  display: none;
+}
+
+.menu-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--gutter);
+  background: rgb(30 33 38 / 0.45);
+  overflow-y: auto;
+  z-index: 10;
+}
+
+.menu-layer[hidden] {
+  display: none;
+}
+
+/* Start screen: the town stays visible on the right, the title sits left. */
+.menu-layer[data-variant='title'] {
+  place-items: center start;
+  padding-left: clamp(16px, 8vw, 120px);
+  background: linear-gradient(90deg, rgb(30 33 38 / 0.82) 0%, rgb(30 33 38 / 0.55) 45%, rgb(30 33 38 / 0) 80%);
+}
+
+.menu-card {
+  width: min(440px, 100%);
+  padding: 24px;
+  animation: card-in 200ms ease-out;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.menu-card--wide {
+  width: min(960px, 100%);
+}
+
+.menu-card--title {
+  width: min(460px, 100%);
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
+
+.menu-title {
+  margin: 0;
+  font-size: clamp(44px, 7vw, 72px);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.lane-line--title {
+  grid-template-columns: repeat(7, 34px);
+  gap: 14px;
+  margin: 18px 0 18px;
+}
+
+.lane-line--title i {
+  height: 6px;
+  animation: dash-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.lane-line--title i:nth-child(2) { animation-delay: 60ms; }
+.lane-line--title i:nth-child(3) { animation-delay: 120ms; }
+.lane-line--title i:nth-child(4) { animation-delay: 180ms; }
+.lane-line--title i:nth-child(5) { animation-delay: 240ms; }
+.lane-line--title i:nth-child(6) { animation-delay: 300ms; }
+.lane-line--title i:nth-child(7) { animation-delay: 360ms; }
+
+@keyframes dash-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+.menu-subtitle {
+  max-width: 34ch;
+  margin: 0 0 28px;
+  font-size: 18px;
+  color: var(--marking-dim);
+}
+
+.buttons {
+  display: grid;
+  gap: 10px;
+}
+
+.button--menu {
+  justify-content: space-between;
+  min-height: 54px;
+  padding: 12px 18px 10px;
+  font-size: 18px;
+  text-align: left;
+}
+
+.button--menu.button--quiet {
+  justify-content: flex-start;
+  min-height: 44px;
+}
+
+.menu-card--title .button:not(.button--primary):not(.button--quiet) {
+  background: rgb(42 46 53 / 0.7);
+}
+
+.menu-heading {
+  margin: 0 0 16px;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.menu-text {
+  color: var(--marking-dim);
+}
+
+.menu-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* New game: search on the left, the map preview on the right. */
+.newgame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 20px;
+}
+
+.place-search {
+  display: flex;
+  gap: 8px;
+  position: relative;
+}
+
+.place-search__icon {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  color: var(--marking-dim);
+  pointer-events: none;
+}
+
+.place-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px 6px 40px;
+  border: 1px solid var(--kerb);
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.25);
+  color: var(--marking);
+  font: inherit;
+  font-size: 16px;
+}
+
+.place-search input::placeholder {
+  color: #8d939c;
+}
+
+.place-search input:focus {
+  outline: 2px solid var(--hivis);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.place-message {
+  min-height: 20px;
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--marking-dim);
+}
+
+.place-results {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.place-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 10px 7px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-result:hover {
+  background: var(--asphalt-raised);
+}
+
+.place-result__name {
+  font-weight: 600;
+}
+
+.place-result__detail {
+  font-size: 13px;
+  color: var(--marking-dim);
+}
+
+.area-empty {
+  display: grid;
+  place-items: center;
+  min-height: 360px;
+  padding: 24px;
+  border: 2px dashed var(--kerb);
+  border-radius: var(--radius-slab);
+  color: var(--marking-dim);
+  text-align: center;
+}
+
+.area-empty[hidden],
+.area-section[hidden] {
+  display: none;
+}
+
+.area-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.area-name {
+  font-size: 16px;
+}
+
+.area-hint {
+  font-size: 13px;
+  color: var(--marking-dim);
+}
+
+.area-picker {
+  position: relative;
+}
+
+.area-picker__canvas {
+  display: block;
+  width: 100%;
+  height: min(360px, 48vh);
+  border-radius: var(--radius-control);
+  cursor: grab;
+  touch-action: none;
+}
+
+.area-picker__canvas:active {
+  cursor: grabbing;
+}
+
+.area-picker__status {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.9);
+  color: #3a3f47;
+  font-size: 12px;
+}
+
+.area-picker__status:empty {
+  display: none;
+}
+
+/* Settings */
+.settings-row {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.settings-label {
+  font-size: 13px;
+  color: var(--marking-dim);
+}
+
+.settings-note {
+  font-size: 13px;
+  color: var(--marking-dim);
+}
+
+/* Loading */
+.loading-text {
+  min-height: 22px;
+  color: var(--marking-dim);
+}
+
+.loading-bar {
+  height: 7px;
+  margin-top: 14px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+
+.loading-bar__fill {
+  height: 100%;
+  border-radius: 4px;
+  background: repeating-linear-gradient(90deg, var(--hivis) 0 22px, transparent 22px 30px);
+  transition: width 300ms ease;
+}
+
+.loading-bar__fill--busy {
+  animation: loading-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes loading-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(700%);
+  }
+}
+
+/* ---------------------------------------------------------------- small screens */
+
+@media (max-width: 1080px) {
+  .net-stats {
+    grid-template-columns: repeat(3, auto);
+  }
+}
+
+@media (max-width: 820px) {
+  .newgame {
+    grid-template-columns: 1fr;
+  }
+
+  .area-empty {
+    min-height: 160px;
+  }
+
+  .net-stats,
+  .jam-legend {
+    display: none;
+  }
+
+  .score-panel {
+    top: 68px;
+  }
+
+  .road-panel {
+    top: auto;
+    bottom: calc(var(--safe-bottom) + 70px);
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .dock__label,
+  .dock kbd {
+    display: none;
+  }
+
+  .dock__tool {
+    padding: 6px 14px;
+  }
+
+  .score-panel {
+    padding: 10px 12px;
+  }
+
+  .flow-number {
+    font-size: 36px;
+  }
+
+  .score-detail {
+    display: none;
+  }
+
+  .menu-layer[data-variant='title'] {
+    place-items: end stretch;
+    padding: var(--gutter);
+    background: linear-gradient(0deg, rgb(30 33 38 / 0.88) 0%, rgb(30 33 38 / 0.6) 60%, rgb(30 33 38 / 0.2) 100%);
+  }
+
+  .menu-card {
+    padding: 18px;
+  }
+
+  .menu-card--title {
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------- phones: keep the town visible */
+
+@media (max-width: 560px) {
+  .place-chip {
+    padding-right: 12px;
+  }
+
+  .place-chip__detail {
+    display: none;
+  }
+
+  .score-panel {
+    top: 72px;
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    transform: none;
+  }
+
+  .score-panel__flow {
+    margin-top: 4px;
+  }
+
+  .flow-caption {
+    display: none;
+  }
+
+  .score-panel__compare {
+    margin-top: 8px;
+  }
+
+  .compare {
+    padding: 4px 8px 2px;
+  }
+
+  .compare__value {
+    font-size: 17px;
+  }
+
+  .score-panel__actions {
+    margin-top: 8px;
+  }
+
+  .score-panel__actions .button,
+  .score-panel__actions .icon-button {
+    min-height: 36px;
+    height: 36px;
+  }
+
+  .dock {
+    bottom: calc(var(--safe-bottom) + 14px);
+  }
+
+  .tool-hint {
+    bottom: calc(var(--safe-bottom) + 82px);
+    font-size: 12px;
+  }
+
+  .toast {
+    bottom: calc(var(--safe-bottom) + 130px);
+  }
+
+  .attribution {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 0;
+    font-size: 10px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 560px) {
+  .road-panel {
+    bottom: calc(var(--safe-bottom) + 84px);
+  }
+}
+
+.button-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.achievements {
+  display: grid;
+  gap: 10px;
+  max-height: min(60vh, 480px);
+  margin: 4px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--marking-dim);
+}
+
+.achievement {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+}
+
+.achievement b {
+  color: var(--marking);
+  font-weight: 600;
+}
+
+.achievement__badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1.5px dashed var(--kerb);
+  border-radius: 50%;
+  color: var(--kerb);
+}
+
+.achievement--unlocked .achievement__badge {
+  border: 0;
+  background: var(--hivis);
+  color: var(--hivis-ink);
+}
+
+.achievement--unlocked .achievement__badge .icon {
+  fill: var(--hivis-ink);
+}
+
+.share-link {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.share-link input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px 7px;
+  border: 1px solid var(--kerb);
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.25);
+  color: var(--marking);
+  font: inherit;
+  font-size: 13px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+
+/* ---------------------------------------------------------------- confirmation */
+
+.confirm-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--gutter);
+  background: rgb(18 22 28 / 0.35);
+  z-index: 40;
+}
+
+.confirm-layer[hidden] {
+  display: none;
+}
+
+.confirm-card {
+  width: min(380px, 100%);
+  padding: 18px 18px 16px;
+  animation: result-in 200ms ease-out;
+}
+
+.confirm-card__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.confirm-card__body {
+  margin: 8px 0 0;
+  color: var(--marking-dim);
+}
+
+.confirm-card__lines {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  padding: 10px 12px 8px;
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.2);
+  font-variant-numeric: tabular-nums;
+}
+
+.confirm-card__lines dt {
+  color: var(--marking-dim);
+}
+
+.confirm-card__lines dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* The last line is the total. */
+.confirm-card__lines dt:last-of-type,
+.confirm-card__lines dd:last-of-type {
+  padding-top: 4px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  color: var(--marking);
+  font-weight: 800;
+}
+
+.confirm-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* ---------------------------------------------------------------- balance check (developer page) */
+
+.balance-page {
+  position: absolute;
+  inset: var(--gutter);
+  z-index: 50;
+  padding: 20px 24px;
+  overflow: auto;
+}
+
+.balance-page h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.balance-page p {
+  max-width: 70ch;
+  color: var(--marking-dim);
+}
+
+.balance-page__actions {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.balance-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.balance-table th,
+.balance-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  text-align: left;
+  vertical-align: top;
+}
+
+.balance-table th {
+  color: var(--marking-dim);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- tutorial coach tips */
+
+.coach {
+  position: absolute;
+  z-index: 30;
+  width: min(320px, calc(100% - 16px));
+  padding: 12px 14px 12px;
+  animation: result-in 220ms ease-out;
+  border: 1.5px solid var(--hivis);
+}
+
+.coach[hidden] {
+  display: none;
+}
+
+/* A small hi-vis pointer towards what the tip talks about. */
+.coach[data-arrow='up']::before,
+.coach[data-arrow='down']::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--arrow-x, 50%) - 7px);
+  border: 7px solid transparent;
+}
+
+.coach[data-arrow='up']::before {
+  top: -15px;
+  border-bottom-color: var(--hivis);
+}
+
+.coach[data-arrow='down']::before {
+  bottom: -15px;
+  border-top-color: var(--hivis);
+}
+
+.coach__count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hivis);
+}
+
+.coach__title {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.coach__text {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--marking-dim);
+}
+
+.coach__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+#app.in-menu .coach {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- difficulty (new game) */
+
+.newgame__footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.newgame__footer .menu-actions {
+  margin-top: 0;
+}
+
+.difficulty {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.difficulty__help {
+  margin: 0;
+  font-size: 12px;
+  color: var(--marking-dim);
+}
+
+.stars[hidden],
+.goals[hidden],
+.budget__bar[hidden],
+.result-card__stars[hidden] {
+  display: none;
+}
+
+.junction-panel__help--top {
+  margin: 0 0 8px;
+}
+
+.junction-panel__size[hidden] {
+  display: none;
+}
+
+.arm {
+  justify-content: flex-start;
+}
+
+.arm__text {
+  flex: 1;
+}
+
+/* The letter that matches the road's tag on the map. */
+.arm__letter,
+.arm-tag {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--marking);
+  color: var(--hivis-ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.arm[aria-pressed='true'] .arm__letter,
+.arm-tag[aria-pressed='true'] {
+  background: var(--hivis);
+}
+
+/* Letters on the map at each road into the selected junction. */
+.arm-tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.arm-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--asphalt);
+  font-size: 13px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.arm-tag[hidden] {
+  display: none;
+}
+
+.arm-tag:focus-visible {
+  outline: 2px solid var(--hivis);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- town life: parking and crossings */
+
+.road-panel__parking[hidden],
+.road-panel__add-crossing[hidden],
+.crossing-panel[hidden] {
+  display: none;
+}
+
+/* A real sign as the chip's picture. */
+.chip-sign {
+  display: block;
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+.chip-sign svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.chip-button--sign {
+  min-height: 62px;
+}
+
+.road-panel__action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 8px 12px 6px;
+  border: 1px solid var(--kerb);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--marking);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.road-panel__action:hover {
+  border-color: var(--marking-dim);
+  background: rgb(255 255 255 / 0.05);
+}
+
+.road-panel__action .price {
+  margin-left: auto;
+}
+
+.town-life .segmented button[aria-pressed='true']::before {
+  content: '✓ ';
+}
+
+/* ---------------------------------------------------------------- score panel: moving and folding */
+
+.score-panel__top {
+  gap: 8px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.score-panel--dragging .score-panel__top {
+  cursor: grabbing;
+}
+
+/* Moved by the player: placed by left/top instead of centred. */
+.score-panel--moved {
+  transform: none;
+}
+
+.score-panel__fold {
+  flex: none;
+  margin-left: 2px;
+}
+
+.score-mini {
+  display: none;
+  align-items: baseline;
+  gap: 4px;
+  margin-right: auto;
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-mini small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--marking-dim);
+}
+
+.score-panel--collapsed .score-mini {
+  display: inline-flex;
+}
+
+.score-panel--collapsed .score-panel__flow,
+.score-panel--collapsed .score-panel__compare,
+.score-panel--collapsed .score-panel__progress,
+.score-panel--collapsed .goals,
+.score-panel--collapsed .score-detail {
+  display: none;
+}
+
+.score-panel--collapsed .score-panel__actions {
+  margin-top: 8px;
+}
