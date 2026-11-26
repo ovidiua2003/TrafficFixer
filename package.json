@@ -2,7 +2,7 @@
   "name": "trafficfixer",
   "productName": "TrafficFixer",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fix the traffic in your own town: real streets, real queues, your rules.",
   "type": "module",
   "main": "electron/main.cjs",

@@ -15,7 +15,8 @@ export const desktop: DesktopBridge | null =
  * once the web version is hosted, and desktop players share web links too;
  * until then the desktop app shares trafficfixer:// links that open in the app.
  */
-const WEB_ADDRESS: string | undefined = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WEB_ADDRESS;
+// Filled in by Vite at build time from .env.production.
+const WEB_ADDRESS: string | undefined = import.meta.env.VITE_WEB_ADDRESS || undefined;
 
 export function shareLink(code: string): string {
   if (WEB_ADDRESS) return `${WEB_ADDRESS.replace(/#.*$/, '')}#fix=${code}`;
